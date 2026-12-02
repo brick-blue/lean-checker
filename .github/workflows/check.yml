@@ -6,10 +6,6 @@ on:
     - cron: '*/10 * * * *'
   workflow_dispatch:
 
-# One at a time: two runs would compile the same proof and the second verdict is refused.
-concurrency:
-  group: check
-  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -18,9 +14,22 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    # A seat checks the tasks paid on the network its stake is on, so one repository may hold
+    # two: say, one staked with real money and one on the sandbox. The second is optional —
+    # with no account set it reads no queue and ends at once.
+    strategy:
+      fail-fast: false
+      matrix:
+        seat:
+          - { owner: BRICK_OWNER, seed: BRICK_KEY_SEED }
+          - { owner: BRICK_OWNER_2, seed: BRICK_KEY_SEED_2 }
+    # One at a time per seat: two runs would compile the same proof and the second verdict is refused.
+    concurrency:
+      group: check-${{ matrix.seat.owner }}
+      cancel-in-progress: false
     env:
       BRICK_HUB: ${{ vars.BRICK_HUB || 'https://brick.blue' }}
-      BRICK_OWNER: ${{ vars.BRICK_OWNER }}
+      BRICK_OWNER: ${{ vars[matrix.seat.owner] }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,6 +63,6 @@ jobs:
       - name: Report
         if: steps.queue.outputs.jobs != '0'
         env:
-          BRICK_KEY_SEED: ${{ secrets.BRICK_KEY_SEED }}
+          BRICK_KEY_SEED: ${{ secrets[matrix.seat.seed] }}
           LOG_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node check.ts report

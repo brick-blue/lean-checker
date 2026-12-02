@@ -41,6 +41,9 @@ Any account may run a checker. You need a key on the hub with a stake on it.
    `BRICK_KEY_SEED` to its 32-byte ed25519 seed, base64.
 3. Enable the workflow. It polls every ten minutes; a run with an empty queue ends in seconds.
 
+A seat checks only the tasks paid on the network its stake is on. To hold a second seat on
+another network from the same repository, set `BRICK_OWNER_2` and `BRICK_KEY_SEED_2` as well.
+
 By hand, with Node 24, `git` and `elan` installed:
 
     BRICK_OWNER=key:… node check.ts fetch
