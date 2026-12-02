@@ -1,0 +1,59 @@
+name: check
+
+# Polls the hub's queue and checks what is waiting. A run with nothing to do ends in seconds.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+# One at a time: two runs would compile the same proof and the second verdict is refused.
+concurrency:
+  group: check
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      BRICK_HUB: ${{ vars.BRICK_HUB || 'https://brick.blue' }}
+      BRICK_OWNER: ${{ vars.BRICK_OWNER }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Read the queue
+        id: queue
+        run: node check.ts fetch
+
+      - name: Install Lean (elan)
+        if: steps.queue.outputs.jobs != '0'
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # The pinned checkouts with their Mathlib caches: gigabytes that do not change per commit.
+      - name: Restore checkouts
+        if: steps.queue.outputs.jobs != '0'
+        uses: actions/cache@v4
+        with:
+          path: work
+          key: work-${{ hashFiles('jobs.json') }}
+          restore-keys: work-
+
+      # No secret is in the environment of the step that compiles a stranger's file.
+      - name: Check
+        if: steps.queue.outputs.jobs != '0'
+        run: node check.ts run
+
+      - name: Report
+        if: steps.queue.outputs.jobs != '0'
+        env:
+          BRICK_KEY_SEED: ${{ secrets.BRICK_KEY_SEED }}
+          LOG_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node check.ts report
